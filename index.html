@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+  <title>2D Shooter — CSGO-like (Demo) (Cheat Edition)</title>
+  <style>
+    html,body{height:100%;margin:0;background:#111;color:#ddd;font-family:Inter,Segoe UI,Roboto,Arial}
+    #gameWrap{position:relative;width:100%;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center}
+    canvas{background:linear-gradient(#2b2b2b,#1f1f1f);border:4px solid #0f0f0f;box-shadow:0 8px 30px rgba(0,0,0,.7)}
+    #hud{position:absolute;left:12px;top:12px;z-index:30}
+    .panel{background:rgba(10,10,10,.6);padding:8px;border-radius:8px;margin-bottom:8px}
+    .btn{background:#2b6ef7;color:white;padding:6px 10px;border-radius:6px;cursor:pointer;display:inline-block}
+    #rightUI{position:absolute;right:12px;top:12px;z-index:30}
+    #skinsList{display:flex;gap:6px;flex-wrap:wrap}
+    .skin{width:36px;height:24px;border-radius:4px;border:2px solid rgba(0,0,0,.5);cursor:pointer}
+    #joystick{position:absolute;left:18px;bottom:18px;z-index:40}
+    #shootBtn{position:absolute;right:18px;bottom:28px;z-index:40}
+    #log{position:absolute;left:12px;bottom:12px;background:rgba(0,0,0,.6);padding:6px;border-radius:6px;color:#bdbdbd}
+
+    /* Cheat UI */
+    #cheatBtn{position:fixed;right:18px;bottom:18px;z-index:10000;background:linear-gradient(180deg,#ff8a00,#ff3d00);color:#111;padding:12px 14px;border-radius:50px;box-shadow:0 6px 20px rgba(255,100,0,.15);cursor:pointer;font-weight:700}
+    #cheatMenu{position:fixed;right:18px;bottom:82px;z-index:10000;width:320px;background:rgba(8,8,8,.95);border:2px solid #222;padding:12px;border-radius:10px;display:none;color:#eee}
+    #cheatMenu h3{margin:6px 0 10px 0;font-size:16px}
+    .cheatRow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,0.02)}
+    .cheatRow:first-of-type{border-top:none}
+    .toggle{appearance:none;width:44px;height:22px;border-radius:22px;background:#333;position:relative;cursor:pointer}
+    .toggle:checked{background:#2bff7a}
+    .toggleThumb{position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:white;transition:all .12s}
+    .toggle:checked + .toggleThumb{transform:translateX(22px)}
+    .smallBtn{background:#3a3a3a;padding:6px;border-radius:6px;color:#fff;cursor:pointer}
+    .skinPicker{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+    .skinSmall{width:48px;height:32px;border-radius:6px;border:2px solid #111;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="game" width="960" height="640"></canvas>
+    <div id="hud">
+      <div class="panel">Баланс: <span id="money">0</span> 💰</div>
+      <div class="panel">Убито ботов: <span id="kills">0</span></div>
+      <div class="panel">Оружие: <span id="weapon">Pistol</span></div>
+    </div>
+    <div id="rightUI">
+      <div class="panel">
+        <div style="margin-bottom:6px">Кейсы</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <div class="btn" id="buyCase">Купить кейс (100)</div>
+          <div class="btn" id="openCase">Открыть кейс</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="margin-bottom:6px">Скины (кликнуть, чтобы экипировать)</div>
+        <div id="skinsList"></div>
+      </div>
+    </div>
+    <div id="joystick"></div>
+    <div id="shootBtn"></div>
+    <div id="log">Подсказка: WASD — движение, мышь — прицел, клик/пробел — стрелять. На телефоне используйте джойстик слева и кнопку стрельбы справа.</div>
+  </div>
+
+  <!-- Cheat launcher -->
+  <div id="cheatBtn">Читы</div>
+  <div id="cheatMenu" role="dialog" aria-label="Cheat menu">
+    <h3>Cheat Menu</h3>
+    <div class="cheatRow"><div>Aimbot</div><label><input id="chAimbot" class="toggle" type="checkbox"><span class="toggleThumb"></span></label></div>
+    <div class="cheatRow"><div>Aim assist (smooth)</div><label><input id="chAimAssist" class="toggle" type="checkbox"><span class="toggleThumb"></span></label></div>
+    <div class="cheatRow"><div>ESP (boxes)</div><label><input id="chESP" class="toggle" type="checkbox"><span class="toggleThumb"></span></label></div>
+    <div class="cheatRow"><div>God mode</div><label><input id="chGod" class="toggle" type="checkbox"><span class="toggleThumb"></span></label></div>
+    <div class="cheatRow"><div>Money farm</div><label><input id="chFarm" class="toggle" type="checkbox"><span class="toggleThumb"></span></label></div>
+    <div class="cheatRow"><div>Free case</div><button id="chFreeCase" class="smallBtn">Добавить кейс</button></div>
+    <div style="margin-top:8px;border-top:1px solid rgba(255,255,255,0.03);padding-top:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div>Skin changer</div><div id="openSkinPicker" class="smallBtn">Открыть</div></div>
+      <div id="skinPicker" class="skinPicker" style="display:none;margin-top:8px"></div>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end"><div id="saveCheats" class="smallBtn">Сохранить</div><div id="resetCheats" class="smallBtn">Сброс</div></div>
+  </div>
+
+  <script>
+  // === Простой 2D шутер (демо) + Читы ===
+  // Большинство игровых механик позаимствованы из демо-версии выше.
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  // HUD elements
+  const moneyEl = document.getElementById('money');
+  const killsEl = document.getElementById('kills');
+  const weaponEl = document.getElementById('weapon');
+  const skinsList = document.getElementById('skinsList');
+  const buyCaseBtn = document.getElementById('buyCase');
+  const openCaseBtn = document.getElementById('openCase');
+
+  // Cheat UI elements
+  const cheatBtn = document.getElementById('cheatBtn');
+  const cheatMenu = document.getElementById('cheatMenu');
+  const chAimbot = document.getElementById('chAimbot');
+  const chAimAssist = document.getElementById('chAimAssist');
+  const chESP = document.getElementById('chESP');
+  const chGod = document.getElementById('chGod');
+  const chFarm = document.getElementById('chFarm');
+  const chFreeCase = document.getElementById('chFreeCase');
+  const openSkinPicker = document.getElementById('openSkinPicker');
+  const skinPicker = document.getElementById('skinPicker');
+  const saveCheats = document.getElementById('saveCheats');
+  const resetCheats = document.getElementById('resetCheats');
+
+  // GAME STATE
+  const state = {
+    money: 200,
+    kills: 0,
+    casesOwned: 0,
+    inventory: [], // owned skins (ids)
+    equippedSkin: null,
+  };
+
+  moneyEl.textContent = state.money;
+  killsEl.textContent = state.kills;
+
+  // Skins database (id, name, color, rarity)
+  const skinsDB = [
+    {id:'camo-green', name:'Camo Green', color:'#4caf50', rarity:'common'},
+    {id:'urban-grey', name:'Urban Grey', color:'#9e9e9e', rarity:'common'},
+    {id:'sunset', name:'Sunset', color:'#ff7043', rarity:'uncommon'},
+    {id:'midnight', name:'Midnight', color:'#3f51b5', rarity:'uncommon'},
+    {id:'golden', name:'Golden', color:'#ffd700', rarity:'rare'},
+    {id:'neon', name:'Neon', color:'#00e5ff', rarity:'epic'},
+  ];
+
+  // Rarity probabilities for cases
+  const caseTable = [
+    {rarity:'common', chance:0.6},
+    {rarity:'uncommon', chance:0.28},
+    {rarity:'rare', chance:0.09},
+    {rarity:'epic', chance:0.03}
+  ];
+
+  // Player
+  const player = {
+    x: W/2, y: H/2, r:14, rot:0,
+    speed: 160, hp:100, maxHp:100,
+    fireCooldown: 0, fireRate: 0.22,
+  };
+
+  // Input
+  const input = {up:false,down:false,left:false,right:false,shoot:false,mouseX:W/2,mouseY:H/2};
+
+  // Cheats state
+  const cheats = {
+    aimbot:false,
+    aimAssist:false,
+    esp:false,
+    god:false,
+    farm:false,
+  };
+
+  // Entities
+  const bullets = [];
+  const bots = [];
+
+  // Spawn initial bots
+  function spawnBot(){
+    const edge = Math.floor(Math.random()*4);
+    let x=0,y=0;
+    if(edge===0){x=20;y=Math.random()*H}
+    if(edge===1){x=W-20;y=Math.random()*H}
+    if(edge===2){x=Math.random()*W;y=20}
+    if(edge===3){x=Math.random()*W;y=H-20}
+    bots.push({x,y,r:14,hp:40,speed:70,atk:8,deathTimer:0});
+  }
+  for(let i=0;i<6;i++) spawnBot();
+
+  // Utils
+  function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+  // Game loop
+  let last = performance.now();
+  let farmTimer = 0;
+  function loop(now){
+    const dt = Math.min(0.05,(now-last)/1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function update(dt){
+    // Cheats: money farm
+    if(cheats.farm){ farmTimer += dt; if(farmTimer >= 0.6){ farmTimer = 0; state.money += 10; moneyEl.textContent = state.money; } }
+
+    // Player movement
+    let vx=0,vy=0;
+    if(input.left) vx -=1;
+    if(input.right) vx +=1;
+    if(input.up) vy -=1;
+    if(input.down) vy +=1;
+    // Normalize
+    if(vx||vy){
+      const len = Math.hypot(vx,vy);
+      vx/=len; vy/=len;
+      player.x += vx * player.speed * dt;
+      player.y += vy * player.speed * dt;
+    }
+    player.x = clamp(player.x,20,W-20);
+    player.y = clamp(player.y,20,H-20);
+
+    // Aimbot / aim assist
+    if(cheats.aimbot || cheats.aimAssist){
+      // find nearest alive bot
+      let nearest = null; let nd = Infinity;
+      for(const b of bots){ if(b.hp>0){ const d = Math.hypot(b.x-player.x,b.y-player.y); if(d<nd){ nd=d; nearest=b; } } }
+      if(nearest){
+        const targetAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+        if(cheats.aimbot){ // snap
+          player.rot = targetAngle;
+        } else { // smooth aim assist
+          let diff = ((targetAngle - player.rot + Math.PI) % (Math.PI*2)) - Math.PI;
+          const maxTurn = 6 * dt; // radians/sec smoothing
+          diff = clamp(diff, -maxTurn, maxTurn);
+          player.rot += diff;
+        }
+        // auto-shoot when aimbot
+        if(cheats.aimbot){ input.shoot = true; }
+      }
+    }
+
+    // Normal rotation towards mouse if no aimbot
+    if(!cheats.aimbot && !cheats.aimAssist){
+      player.rot = Math.atan2(input.mouseY - player.y, input.mouseX - player.x);
+    }
+
+    // Shooting
+    player.fireCooldown -= dt;
+    if((input.shoot || isTouchShooting) && player.fireCooldown<=0){
+      shootBullet();
+      player.fireCooldown = player.fireRate;
+    }
+
+    // Update bullets
+    for(let i=bullets.length-1;i>=0;i--){
+      const b = bullets[i];
+      b.x += b.vx*dt; b.y += b.vy*dt;
+      b.life -= dt;
+      // Collide with bots
+      for(let j=bots.length-1;j>=0;j--){
+        const bot = bots[j];
+        if(bot.hp>0 && Math.hypot(bot.x-b.x,bot.y-b.y) < bot.r + 2){
+          bot.hp -= b.damage;
+          b.life = -1;
+          if(bot.hp<=0){
+            // bot killed
+            state.kills +=1;
+            state.money += 40; // reward
+            moneyEl.textContent = state.money;
+            killsEl.textContent = state.kills;
+            bot.deathTimer = 1.2;
+            // drop chance to spawn an extra bot later
+            setTimeout(()=>spawnBot(),400);
+          }
+        }
+      }
+      if(b.life<=0||b.x<0||b.x>W||b.y<0||b.y>H) bullets.splice(i,1);
+    }
+
+    // Update bots
+    bots.forEach((bot,i)=>{
+      if(bot.hp>0){
+        // simple seek player if close
+        const dx = player.x - bot.x; const dy = player.y - bot.y;
+        const d = Math.hypot(dx,dy);
+        if(d>0){
+          bot.x += (dx/d) * bot.speed * dt;
+          bot.y += (dy/d) * bot.speed * dt;
+        }
+        // if close enough, damage player (very simple)
+        if(d < bot.r + player.r + 6){
+          if(!cheats.god){ player.hp -= bot.atk * dt; }
+          player.hp = clamp(player.hp,0,player.maxHp);
+          if(player.hp<=0){
+            // respawn player
+            player.x = W/2; player.y = H/2; player.hp = player.maxHp;
+            state.money = Math.max(0, state.money - 50);
+            moneyEl.textContent = state.money;
+          }
+        }
+      } else {
+        // death timer to remove body
+        bot.deathTimer -= dt;
+        if(bot.deathTimer<=0) bots.splice(i,1);
+      }
+    });
+
+    // ensure some minimum bots exist
+    if(bots.length < 4 && Math.random()<0.02) spawnBot();
+  }
+
+  function render(){
+    ctx.clearRect(0,0,W,H);
+
+    // draw grid / arena
+    ctx.save();
+    ctx.globalAlpha = 0.06;
+    for(let x=0;x<W;x+=48){ ctx.fillStyle = '#fff'; ctx.fillRect(x,0,1,H); }
+    for(let y=0;y<H;y+=48){ ctx.fillStyle = '#fff'; ctx.fillRect(0,y,W,1); }
+    ctx.restore();
+
+    // bots
+    bots.forEach(bot=>{
+      ctx.save();
+      ctx.translate(bot.x,bot.y);
+      ctx.fillStyle = bot.hp>0? '#e53935':'#5d5d5d';
+      ctx.beginPath(); ctx.arc(0,0,bot.r,0,Math.PI*2); ctx.fill();
+      // hp bar
+      if(bot.hp>0){
+        ctx.fillStyle = 'black'; ctx.fillRect(-bot.r, -bot.r-8, bot.r*2,6);
+        ctx.fillStyle = '#76ff03'; ctx.fillRect(-bot.r, -bot.r-8, (bot.hp/40)*bot.r*2,6);
+      }
+      ctx.restore();
+    });
+
+    // player
+    ctx.save();
+    ctx.translate(player.x,player.y);
+    ctx.rotate(player.rot);
+    // body with skin
+    const skinColor = state.equippedSkin ? state.equippedSkin.color : '#2196f3';
+    ctx.fillStyle = skinColor;
+    ctx.beginPath(); ctx.arc(0,0,player.r,0,Math.PI*2); ctx.fill();
+    // gun
+    ctx.fillStyle = '#222'; ctx.fillRect(6,-6,18,12);
+    // hp bar
+    ctx.fillStyle='black'; ctx.fillRect(-player.r, -player.r-12, player.r*2,8);
+    ctx.fillStyle='#ff5252'; ctx.fillRect(-player.r, -player.r-12, (player.hp/player.maxHp)*player.r*2,8);
+    ctx.restore();
+
+    // bullets
+    bullets.forEach(b=>{
+      ctx.beginPath(); ctx.fillStyle = '#ffd54f'; ctx.arc(b.x,b.y,3,0,Math.PI*2); ctx.fill();
+    });
+
+    // ESP overlay (draw boxes and labels)
+    if(cheats.esp){
+      bots.forEach(bot=>{
+        if(bot.hp>0){
+          ctx.beginPath(); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth=2; ctx.rect(bot.x-18, bot.y-18, 36,36); ctx.stroke();
+          ctx.fillStyle='white'; ctx.font='12px sans-serif'; ctx.fillText('Bot', bot.x-14, bot.y-22);
+        }
+      });
+    }
+
+    // crosshair
+    ctx.beginPath(); ctx.strokeStyle = '#ddd'; ctx.moveTo(input.mouseX-8,input.mouseY); ctx.lineTo(input.mouseX+8,input.mouseY); ctx.moveTo(input.mouseX,input.mouseY-8); ctx.lineTo(input.mouseX,input.mouseY+8); ctx.stroke();
+  }
+
+  function shootBullet(){
+    const speed = 520;
+    const angle = player.rot;
+    const vx = Math.cos(angle)*speed;
+    const vy = Math.sin(angle)*speed;
+    bullets.push({x:player.x + Math.cos(angle)*18, y:player.y + Math.sin(angle)*18, vx, vy, life:2, damage:20});
+    // small recoil — move slightly back
+    player.x -= Math.cos(angle)*4; player.y -= Math.sin(angle)*4;
+  }
+
+  // Input handlers — desktop
+  window.addEventListener('keydown',e=>{
+    if(e.key==='w' || e.key==='ArrowUp') input.up=true;
+    if(e.key==='s' || e.key==='ArrowDown') input.down=true;
+    if(e.key==='a' || e.key==='ArrowLeft') input.left=true;
+    if(e.key==='d' || e.key==='ArrowRight') input.right=true;
+    if(e.code==='Space') input.shoot=true;
+  });
+  window.addEventListener('keyup',e=>{
+    if(e.key==='w' || e.key==='ArrowUp') input.up=false;
+    if(e.key==='s' || e.key==='ArrowDown') input.down=false;
+    if(e.key==='a' || e.key==='ArrowLeft') input.left=false;
+    if(e.key==='d' || e.key==='ArrowRight') input.right=false;
+    if(e.code==='Space') input.shoot=false;
+  });
+  canvas.addEventListener('mousemove',e=>{
+    const rect = canvas.getBoundingClientRect();
+    input.mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+    input.mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+  });
+  canvas.addEventListener('mousedown',e=>{ input.shoot = true; });
+  window.addEventListener('mouseup',e=>{ input.shoot = false; });
+
+  // Touch controls: simple joystick + shoot button
+  let joystickBase = null, joystickStick = null, joystickPointerId = null;
+  let joyX=0, joyY=0; // -1..1
+  let isTouchShooting = false;
+
+  function createJoystick(){
+    const size = 110;
+    const base = document.createElement('div');
+    base.style.width = size+'px'; base.style.height = size+'px'; base.style.borderRadius='50%'; base.style.background='rgba(255,255,255,0.06)';
+    base.style.display='flex'; base.style.alignItems='center'; base.style.justifyContent='center';
+    base.style.touchAction='none'; base.style.position='relative';
+
+    const stick = document.createElement('div');
+    stick.style.width='48px'; stick.style.height='48px'; stick.style.borderRadius='50%'; stick.style.background='rgba(255,255,255,0.12)';
+    stick.style.transform='translate(0px,0px)';
+    base.appendChild(stick);
+    document.getElementById('joystick').appendChild(base);
+
+    joystickBase = base; joystickStick = stick;
+
+    base.addEventListener('pointerdown', e=>{
+      joystickPointerId = e.pointerId; base.setPointerCapture(joystickPointerId);
+      handleJoyMove(e);
+    });
+    base.addEventListener('pointermove', e=>{ if(e.pointerId!==joystickPointerId) return; handleJoyMove(e); });
+    base.addEventListener('pointerup', e=>{ if(e.pointerId!==joystickPointerId) return; joystickPointerId=null; joyX=0; joyY=0; joystickStick.style.transform='translate(0px,0px)'; input.up=input.down=input.left=input.right=false; });
+
+    function handleJoyMove(e){
+      const rect = base.getBoundingClientRect();
+      const cx = rect.left + rect.width/2; const cy = rect.top + rect.height/2;
+      const dx = e.clientX - cx; const dy = e.clientY - cy;
+      const max = rect.width/2 - 12;
+      const d = Math.hypot(dx,dy);
+      const nx = dx / Math.max(d,1); const ny = dy / Math.max(d,1);
+      const rx = Math.min(d,max) * nx; const ry = Math.min(d,max) * ny;
+      joystickStick.style.transform = `translate(${rx}px, ${ry}px)`;
+      joyX = rx / max; joyY = ry / max;
+      // map to WASD flags
+      input.left = joyX < -0.35; input.right = joyX > 0.35;
+      input.up = joyY < -0.35; input.down = joyY > 0.35;
+    }
+  }
+
+  // Shoot button
+  function createShootButton(){
+    const btn = document.createElement('div');
+    btn.style.width='84px'; btn.style.height='84px'; btn.style.borderRadius='50%'; btn.style.background='rgba(255,255,255,0.06)'; btn.style.display='flex'; btn.style.alignItems='center'; btn.style.justifyContent='center'; btn.style.touchAction='none';
+    btn.textContent='⚪'; btn.style.fontSize='20px'; btn.style.userSelect='none';
+    document.getElementById('shootBtn').appendChild(btn);
+
+    btn.addEventListener('pointerdown', e=>{ isTouchShooting = true; });
+    window.addEventListener('pointerup', e=>{ isTouchShooting = false; });
+
+    // For aiming on touch: tapping on the canvas sets the mouse coords
+    canvas.addEventListener('pointerdown', e=>{
+      const rect = canvas.getBoundingClientRect();
+      input.mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+      input.mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    });
+  }
+
+  // Setup mobile controls
+  createJoystick(); createShootButton();
+
+  // SKIN UI
+  function refreshSkinsUI(){
+    skinsList.innerHTML='';
+    skinsDB.forEach(s=>{
+      const el = document.createElement('div');
+      el.className='skin'; el.title = s.name + ' (' + s.rarity + ')';
+      el.style.background = s.color;
+      el.addEventListener('click', ()=>{
+        // if owned equip, else buy for small price
+        const owned = state.inventory.find(x=>x.id===s.id);
+        if(owned){ state.equippedSkin = s; }
+        else if(state.money >= 60){ state.money -= 60; state.inventory.push(s); state.equippedSkin = s; moneyEl.textContent = state.money; }
+        else { alert('Недостаточно денег для покупки скина (60)'); }
+      });
+      skinsList.appendChild(el);
+    });
+  }
+  refreshSkinsUI();
+
+  // CASE mechanics
+  buyCaseBtn.addEventListener('click', ()=>{
+    if(state.money >= 100){ state.money -= 100; state.casesOwned +=1; moneyEl.textContent = state.money; alert
